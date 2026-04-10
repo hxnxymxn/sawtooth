@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vector Ops</title>
+  <style>
+    *, *::before, *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      width: 100%;
+      height: auto;
+      overflow-x: hidden;
+      background: #1A1A1A;
+    }
+
+    /* ---- Section 01: Checkerboard (scrolls with page) ---- */
+    .section-01 {
+      position: relative;
+      z-index: 1;
+      height: 1064px;
+      margin-bottom: -64px;
+      background:
+        repeating-conic-gradient(
+          #111111 0% 25%,
+          #181818 25% 50%
+        )
+        0 0 / 128px 128px;
+    }
+
+    /* ---- Section 02: Concentric diamonds (15 rows) ---- */
+    .section-02 {
+      position: relative;
+      z-index: 3;
+      width: 100%;
+      /* 25 rows * 64px = 1600px body */
+      height: 1600px;
+      overflow: visible;
+    }
+
+    .section-02 canvas {
+      position: absolute;
+      left: 0;
+      top: -64px; /* sawtooth extends above */
+      will-change: transform;
+      filter:
+        drop-shadow(0 -4px 4px rgba(0,0,0,0.07))
+        drop-shadow(0  4px 4px rgba(0,0,0,0.07));
+    }
+
+    /* ---- Section 03: Flower of Life (z-index 2: sec02 sawtooth overlays) ---- */
+    .section-03 {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 1000px;
+      overflow: visible;
+      background: #1A1A1A;
+    }
+
+    .section-03 canvas {
+      position: absolute;
+      left: 0;
+      top: 0;
+      will-change: transform;
+    }
+  </style>
+</head>
+<body>
+  <div class="section-01"></div>
+
+  <div class="section-02">
+    <canvas id="diamonds"></canvas>
+  </div>
+
+  <div class="section-03">
+    <canvas id="flowers"></canvas>
+  </div>
+
+  <script>
+    // =========================================================
+    // Shared constants
+    // =========================================================
+    const COL = 64;
+    const SIZE = COL * 2;    // 128px diamond tip-to-tip
+    const HALF = COL;        // 64px
+    const DIAMOND_ROWS = 25;
+    const DIAMOND_BODY = DIAMOND_ROWS * HALF; // 1600px
+    const EXTEND = HALF;     // 64px sawtooth overhang
+
+    // =========================================================
+    // Section 02: Concentric Diamonds
+    // =========================================================
+    const dCanvas = document.getElementById('diamonds');
+    const dCtx = dCanvas.getContext('2d');
+
+    // 4-tone zebra: light, dark, light, dark
+    const RING_TONES = ['#232323', '#141414', '#1E1E1E', '#191919'];
+
+    function ringColor(ring) {
+      return RING_TONES[ring % 4];
+    }
+
+    function drawDiamond(ctx, cx, cy, fill) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - HALF);
+      ctx.lineTo(cx + HALF, cy);
+      ctx.lineTo(cx, cy + HALF);
+      ctx.lineTo(cx - HALF, cy);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = '#1B1B1B';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    function renderDiamonds() {
+      const W = window.innerWidth;
+      // Canvas: top extend + body + bottom extend
+      const H = EXTEND + DIAMOND_BODY + EXTEND;
+      dCanvas.width = W;
+      dCanvas.height = H;
+
+      // Center grid horizontally
+      const gridOffsetX = W / 2 - Math.round(W / 2 / COL) * COL;
+
+      const vcx = W / 2;
+      const vcy = EXTEND + Math.floor(DIAMOND_ROWS / 2) * HALF + HALF;
+
+      // Helper: draw a full row of diamonds
+      // Draw all rows
+      for (let r = 0; r < DIAMOND_ROWS; r++) {
+        const isOdd = r % 2;
+        for (let c = -2; c < Math.ceil(W / SIZE) + 3; c++) {
+          const cx = c * SIZE + (isOdd ? HALF : 0) + gridOffsetX;
+          const cy = EXTEND + r * HALF + HALF;
+          const dist = Math.abs(cx - vcx) / HALF + Math.abs(cy - vcy) / HALF;
+          const ring = Math.floor(dist / 2);
+          drawDiamond(dCtx, cx, cy, ringColor(ring));
+        }
+      }
+    }
+
+    // =========================================================
+    // Section 03: Flower of Life
+    // =========================================================
+    const fCanvas = document.getElementById('flowers');
+    const fCtx = fCanvas.getContext('2d');
+    const F_S = SIZE;        // 128px tile
+    const F_R = F_S / 2;    // 64px radius
+    const F_DARK = '#181818';
+    const F_LIGHT = '#222222';
+
+    // Draw dark pie-slice circles on a given context
+    function drawDarkCircles(ctx, W, H, gridOffsetX, yOffset) {
+      const colCount = Math.ceil(W / F_S) + 4;
+      const rowCount = Math.ceil(H / F_S) + 2;
+
+      for (let r = -1; r < rowCount + 1; r++) {
+        for (let c = -2; c < colCount + 2; c++) {
+          const cx = c * F_S + gridOffsetX + HALF;
+          const cy = r * F_S + yOffset;
+          const tx = cx - F_R;
+          const ty = cy - F_R;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, F_R, 0, Math.PI * 2);
+          ctx.clip();
+
+          ctx.fillStyle = F_DARK;
+
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.arc(tx, ty, F_R, 0, Math.PI / 2, false);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.moveTo(tx + F_S, ty);
+          ctx.arc(tx + F_S, ty, F_R, Math.PI / 2, Math.PI, false);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.moveTo(tx + F_S, ty + F_S);
+          ctx.arc(tx + F_S, ty + F_S, F_R, Math.PI, Math.PI * 3 / 2, false);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.moveTo(tx, ty + F_S);
+          ctx.arc(tx, ty + F_S, F_R, Math.PI * 3 / 2, Math.PI * 2, false);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.restore();
+        }
+      }
+    }
+
+    function renderFlowers() {
+      const W = window.innerWidth;
+      const H = 1000;
+      const gridOffsetX = W / 2 - Math.round(W / 2 / COL) * COL;
+
+      fCanvas.width = W;
+      fCanvas.height = H;
+      fCtx.fillStyle = F_LIGHT;
+      fCtx.fillRect(0, 0, W, H);
+      drawDarkCircles(fCtx, W, H, gridOffsetX, 0);
+    }
+
+    // =========================================================
+    // Render all
+    // =========================================================
+    function renderAll() {
+      renderDiamonds();
+      renderFlowers();
+    }
+
+    renderAll();
+    window.addEventListener('resize', renderAll);
+  </script>
+</body>
+</html>
